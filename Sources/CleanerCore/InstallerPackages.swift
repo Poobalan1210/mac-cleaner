@@ -156,6 +156,22 @@ public enum InstallerPackages {
         }
     }
 
+    /// Explains which pip or npm packages stop working once this package is gone.
+    public static func warning(for package: InstallerPackage, packages: [Package]) -> String? {
+        let broken = packages.filter { p in
+            // Follow links: removing only a shortcut to Python doesn't break Python.
+            let tool = URL(filePath: p.toolPath).resolvingSymlinksInPath().path
+            return package.items.contains { item in
+                let path = item.resolvingSymlinksInPath().path
+                return !Disk.isSymlink(item) && (tool == path || tool.hasPrefix(path + "/"))
+            }
+        }
+        guard let first = broken.first else { return nil }
+        let runtime = first.origin ?? (first.manager == .npm ? "Node.js" : "the tool")
+        let count = broken.count == 1 ? "1 \(first.manager.rawValue) package" : "\(broken.count) \(first.manager.rawValue) packages"
+        return "This removes \(runtime) itself. \(count) installed with it will stop working."
+    }
+
     // MARK: Removal
 
     public static func uninstall(_ package: InstallerPackage, env: CleanerEnvironment) -> RemovalResult {

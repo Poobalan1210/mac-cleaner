@@ -316,6 +316,7 @@ struct InstallerDetail: View {
                      : "Files the installer created later may not be listed. If the developer offers an uninstaller, use that first.")
                     .font(.callout).foregroundStyle(.secondary)
                 if let reason = package.blockedReason { Label(reason, systemImage: "lock") }
+                if let warning { Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
             }.padding()
             Divider()
             List {
@@ -331,8 +332,9 @@ struct InstallerDetail: View {
         }
         .confirmationDialog("Uninstall \(package.id)?", isPresented: $confirming) {
             Button("Uninstall", role: .destructive) { Task { await model.uninstallCurrentInstaller() } }
-        } message: { Text("macOS will ask for your password. The files will move to the Trash together, in one folder.") }
+        } message: { Text((warning.map { $0 + "\n\n" } ?? "") + "macOS will ask for your password. The files will move to the Trash together, in one folder.") }
     }
+    private var warning: String? { InstallerPackages.warning(for: package, packages: model.packages) }
     private func paths(_ title: String, _ urls: [URL]) -> some View {
         SwiftUI.Section(title) {
             ForEach(urls, id: \.path) { url in

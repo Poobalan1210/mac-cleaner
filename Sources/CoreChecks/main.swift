@@ -200,6 +200,13 @@ func fakeInstaller() {
     check(one.items.map { String($0.path.dropFirst(disk.path.count + 1)) } == expected, "picks only what the package owns: \(one.items.map(\.path))")
     check(one.sharedFolders.map(\.lastPathComponent) == ["mixed"], "reports the folder it keeps")
     check(found[0].blockedReason != nil && InstallerPackages.uninstall(found[0], env: env).failure != nil && scripts == 0, "refuses packages with drivers")
+    // "one" owns the tool's folder and a link to it. "two" owns neither.
+    let pip = PackageManagers.parsePip(Data(#"{"python":"3.12","packages":{"a":{"name":"a","installer":"pip"},"b":{"name":"b","installer":"pip"}}}"#.utf8),
+                                       tool: disk.appending(path: "usr/local/bin/link").path)!
+    check(InstallerPackages.warning(for: one, packages: pip) == "This removes Python 3.12 itself. 2 pip packages installed with it will stop working.", "warns when packages would break")
+    check(InstallerPackages.warning(for: found[2], packages: pip) == nil, "no warning for unrelated packages")
+    let linkOnly = InstallerPackage(id: "l", version: "", installed: nil, items: [disk.appending(path: "usr/local/bin/link")], receipt: [], sharedFolders: [], blockedReason: nil)
+    check(InstallerPackages.warning(for: linkOnly, packages: pip) == nil, "no warning when only a shortcut goes")
     running = [disk.appending(path: "Applications/One.app").path]
     check(InstallerPackages.uninstall(one, env: env).failure != nil && scripts == 0, "refuses while its app is running")
     running = []; deny = true
@@ -258,6 +265,7 @@ func surveyPackages() {
     }
     for p in InstallerPackages.scan(env) {
         print("\n\(p.id) \(p.version) items \(p.items.count) \(p.blockedReason ?? "")")
+        if let w = InstallerPackages.warning(for: p, packages: PackageManagers.pip(env).packages) { print("   WARNING \(w)") }
         p.items.prefix(25).forEach { print("   - \($0.path)") }
         p.sharedFolders.prefix(8).forEach { print("   kept \($0.path)") }
     }
